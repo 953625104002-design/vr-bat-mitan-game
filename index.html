@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Badminton Game</title>
+<style>
+body { margin:0; overflow:hidden; background:#111; }
+
+#score {
+ position:fixed; top:15px; left:15px;
+ color:white; font:bold 25px Arial;
+}
+
+#info {
+ position:fixed; top:55px; left:15px;
+ color:white; font:16px Arial;
+}
+
+#hit {
+ position:fixed; bottom:25px; left:50%;
+ transform:translateX(-50%);
+ padding:15px 45px; font-size:22px;
+ background:orange; border:0;
+ border-radius:12px; cursor:pointer;
+}
+
+#gameOver {
+ position:fixed;
+ top:50%; left:50%;
+ transform:translate(-50%,-50%);
+ background:rgba(0,0,0,0.9);
+ color:white; text-align:center;
+ padding:35px 55px;
+ border-radius:20px;
+ display:none;
+ font-family:Arial;
+}
+
+#gameOver h1 { color:red; font-size:45px; }
+
+#restart {
+ padding:14px 30px;
+ font-size:20px;
+ background:orange;
+ border:0; border-radius:10px;
+ cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div id="score">Score: 0</div>
+<div id="info">Move mouse to control Bat</div>
+<button id="hit">HIT</button>
+
+<div id="gameOver">
+<h1>GAME OVER</h1>
+<h2>OUT!</h2>
+<p id="finalScore">Score: 0</p>
+<button id="restart">RESTART</button>
+</div>
+
+<script type="module">
+
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+import { VRButton } from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91c9e8);
+
+const camera = new THREE.PerspectiveCamera(
+60, innerWidth/innerHeight, 0.1, 100
+);
+
+camera.position.set(0,4,12);
+camera.lookAt(0,1,0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x555555,2));
+
+const light = new THREE.DirectionalLight(0xffffff,2);
+light.position.set(5,10,5);
+scene.add(light);
+
+// COURT
+
+const floor = new THREE.Mesh(
+new THREE.BoxGeometry(12,0.2,18),
+new THREE.MeshStandardMaterial({color:0x168447})
+);
+
+floor.position.y=-0.2;
+scene.add(floor);
+
+function courtLine(x1,z1,x2,z2) {
+const points=[
+new THREE.Vector3(x1,-0.08,z1),
+new THREE.Vector3(x2,-0.08,z2)
+];
+
+const geo=new THREE.BufferGeometry().setFromPoints(points);
+
+scene.add(new THREE.Line(
+geo,
+new THREE.LineBasicMaterial({color:0xffffff})
+));
+}
+
+courtLine(-4,-7,4,-7);
+courtLine(-4,7,4,7);
+courtLine(-4,-7,-4,7);
+courtLine(4,-7,4,7);
+courtLine(0,-7,0,7);
+
+// NET
+
+const net = new THREE.Mesh(
+new THREE.BoxGeometry(8,1.3,0.08),
+new THREE.MeshStandardMaterial({
+color:0xffffff, wireframe:true
+})
+);
+
+net.position.set(0,0.65,0);
+scene.add(net);
+
+// BAT
+
+const bat = new THREE.Group();
+scene.add(bat);
+
+const ring = new THREE.Mesh(
+new THREE.TorusGeometry(0.85,0.09,16,48),
+new THREE.MeshStandardMaterial({color:0xffaa00})
+);
+
+ring.position.y=1.3;
+bat.add(ring);
+
+// BAT STRINGS
+
+for(let i=-5;i<=5;i++){
+
+const s=new THREE.Mesh(
+new THREE.BoxGeometry(0.018,1.45,0.025),
+new THREE.MeshStandardMaterial({color:0xffffff})
+);
+
+s.position.set(i*0.14,1.3,0);
+bat.add(s);
+}
+
+for(let i=-5;i<=5;i++){
+
+const s=new THREE.Mesh(
+new THREE.BoxGeometry(1.45,0.018,0.025),
+new THREE.MeshStandardMaterial({color:0xffffff})
+);
+
+s.position.set(0,1.3+i*0.14,0);
+bat.add(s);
+}
+
+const grip = new THREE.Mesh(
+new THREE.CylinderGeometry(0.12,0.16,1.5,16),
+new THREE.MeshStandardMaterial({color:0x8b4513})
+);
+
+grip.position.y=0.15;
+bat.add(grip);
+
+bat.position.set(0,0,7);
+
+// 3D SHUTTLECOCK
+
+const shuttle = new THREE.Group();
+
+// Cork head
+const cork = new THREE.Mesh(
+new THREE.SphereGeometry(0.23,32,24),
+new THREE.MeshStandardMaterial({
+color:0xffd34e, roughness:0.5
+})
+);
+
+shuttle.add(cork);
+
+// Cork band
+const band = new THREE.Mesh(
+new THREE.TorusGeometry(0.23,0.035,12,32),
+new THREE.MeshStandardMaterial({color:0xd88a25})
+);
+
+band.position.z=-0.08;
+shuttle.add(band);
+
+// Feather cone
+const cone = new THREE.Mesh(
+new THREE.ConeGeometry(0.42,0.95,16,1,true),
+new THREE.MeshStandardMaterial({
+color:0xffffff, side:THREE.DoubleSide
+})
+);
+
+cone.rotation.x=Math.PI/2;
+cone.position.z=-0.55;
+shuttle.add(cone);
+
+// Feather details
+for(let i=0;i<12;i++){
+
+const angle=i*Math.PI*2/12;
+
+const feather=new THREE.Mesh(
+new THREE.BoxGeometry(0.035,0.75,0.025),
+new THREE.MeshStandardMaterial({color:0xf5f5f5})
+);
+
+feather.position.set(
+Math.cos(angle)*0.2,
+Math.sin(angle)*0.2,
+-0.58
+);
+
+feather.rotation.z=angle;
+shuttle.add(feather);
+}
+
+// Feather ring
+const featherRing=new THREE.Mesh(
+new THREE.TorusGeometry(0.38,0.035,10,32),
+new THREE.MeshStandardMaterial({color:0xffffff})
+);
+
+featherRing.position.z=-0.95;
+shuttle.add(featherRing);
+
+scene.add(shuttle);
+
+// GAME VARIABLES
+
+let score=0;
+let active=true;
+let gameEnded=false;
+let hitCooldown=false;
+
+// NEW SHUTTLECOCK
+
+function newShuttle(){
+
+shuttle.position.set(
+(Math.random()-0.5)*4,
+2+Math.random()*2,
+-7
+);
+
+shuttle.rotation.set(0,0,0);
+active=true;
+}
+
+newShuttle();
+
+// MOUSE CONTROL
+
+addEventListener('mousemove',e=>{
+
+if(gameEnded) return;
+
+bat.position.x=(e.clientX/innerWidth-0.5)*7;
+
+bat.position.x=THREE.MathUtils.clamp(
+bat.position.x,-3.5,3.5
+);
+
+});
+
+// HIT FUNCTION
+
+function hit(){
+
+if(!active || gameEnded || hitCooldown) return;
+
+if(shuttle.position.z>3.5 && shuttle.position.z<8){
+
+score++;
+
+document.getElementById('score').textContent=
+'Score: '+score;
+
+active=false;
+hitCooldown=true;
+
+setTimeout(()=>{
+if(!gameEnded) newShuttle();
+hitCooldown=false;
+},700);
+
+}
+
+}
+
+document.getElementById('hit').onclick=hit;
+
+addEventListener('keydown',e=>{
+if(e.code==='Space') hit();
+});
+
+// GAME OVER
+
+function endGame(){
+
+if(gameEnded) return;
+
+gameEnded=true;
+active=false;
+
+document.getElementById('finalScore').textContent=
+'Your Score: '+score;
+
+document.getElementById('gameOver').style.display='block';
+
+}
+
+// RESTART
+
+document.getElementById('restart').onclick=()=>{
+
+score=0;
+gameEnded=false;
+active=true;
+hitCooldown=false;
+
+document.getElementById('score').textContent='Score: 0';
+
+document.getElementById('gameOver').style.display='none';
+
+newShuttle();
+
+};
+
+// VR CONTROLLERS
+
+const controller1=renderer.xr.getController(0);
+const controller2=renderer.xr.getController(1);
+
+scene.add(controller1);
+scene.add(controller2);
+
+controller1.addEventListener('selectstart',hit);
+controller2.addEventListener('selectstart',hit);
+
+// ANIMATION
+
+renderer.setAnimationLoop(()=>{
+
+if(active && !gameEnded){
+
+shuttle.position.z+=0.09;
+
+shuttle.position.x+=
+(bat.position.x-shuttle.position.x)*0.003;
+
+shuttle.rotation.z+=0.015;
+
+// OUT CHECK
+
+if(
+shuttle.position.z>9 ||
+Math.abs(shuttle.position.x)>5 ||
+shuttle.position.y < -1
+){
+
+score=Math.max(0,score-1);
+
+document.getElementById('score').textContent=
+'Score: '+score;
+
+endGame();
+
+}
+
+}
+
+renderer.render(scene,camera);
+
+});
+
+// RESIZE
+
+addEventListener('resize',()=>{
+
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+
+renderer.setSize(innerWidth,innerHeight);
+
+});
+
+</script>
+</body>
+</html>
+
